@@ -286,16 +286,16 @@ jobs:
       if: failure()
       env:
         TG_TOKEN: ${{ secrets.TG_TOKEN }}
-        TG_DUMP_CHAT_ID: ${{ secrets.TG_DUMP_CHAT_ID }}
-        TG_DUMP_THREAD_ID: ${{ secrets.TG_DUMP_THREAD_ID }}
+        TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        TG_THREAD_ID: ${{ secrets.TG_THREAD_ID }}
       run: |
         COMMIT=$(git rev-parse --short HEAD)
         MSG="<b>Build Failed</b> · Chimera-CI%0A"
         MSG+="<code>${GITHUB_REF_NAME}</code> · <code>${COMMIT}</code>%0A"
         MSG+="<a href=\"https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\">#${GITHUB_RUN_NUMBER} · View logs</a>"
         curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
-          -d "chat_id=${TG_DUMP_CHAT_ID}" \
-          -d "message_thread_id=${TG_DUMP_THREAD_ID}" \
+          -d "chat_id=${TG_CHAT_ID}" \
+          -d "message_thread_id=${TG_THREAD_ID}" \
           -d "parse_mode=HTML" \
           -d "text=${MSG}"
 
@@ -324,8 +324,7 @@ jobs:
       env:
         TG_TOKEN: ${{ secrets.TG_TOKEN }}
         TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-        TG_DUMP_CHAT_ID: ${{ secrets.TG_DUMP_CHAT_ID }}
-        TG_DUMP_THREAD_ID: ${{ secrets.TG_DUMP_THREAD_ID }}
+        TG_THREAD_ID: ${{ secrets.TG_THREAD_ID }}
         KERNEL_NAME: ${{ needs.build.outputs.kernel-name }}
         KSU_VERSION: ${{ needs.build.outputs.ksu-version }}
         DURATION: ${{ needs.build.outputs.duration }}
@@ -382,8 +381,7 @@ jobs:
 
         bot_token = os.environ.get("TG_TOKEN")
         chat_id = os.environ.get("TG_CHAT_ID")
-        dump_chat_id = os.environ.get("TG_DUMP_CHAT_ID")
-        dump_thread_id = os.environ.get("TG_DUMP_THREAD_ID")
+        thread_id = os.environ.get("TG_THREAD_ID")
         commit_text = os.environ.get("CAPTION", "")
 
         def api_post(method, payload, files=None, retries=5):
@@ -468,21 +466,21 @@ jobs:
             print("No zip files found to send!")
             sys.exit(0)
 
-        file_ids = []
+        first_message_id = None
         failed_files = []
         for i, path in enumerate(files, 1):
             size = os.path.getsize(path) if os.path.exists(path) else 0
-            print(f"Uploading {path} ({size} bytes) to Dump Chat ({i}/{len(files)})...")
+            print(f"Uploading {path} ({size} bytes) ({i}/{len(files)})...")
             if size == 0:
                 print(f"Skipping {path}: file is empty, not failing build.")
                 failed_files.append(path)
                 continue
-            payload = {"chat_id": dump_chat_id, "disable_notification": True}
-            if dump_thread_id:
-                payload["message_thread_id"] = dump_thread_id
+            payload = {"chat_id": chat_id, "disable_notification": True}
+            if thread_id:
+                payload["message_thread_id"] = thread_id
             try:
                 result = send_document(path, payload)
-                file_ids.append(result["document"]["file_id"])
+                first_message_id = first_message_id or result.get("message_id")
             except SystemExit as exc:
                 print(f"Skipping {path} due to Telegram rejection, continuing: {exc}")
                 failed_files.append(path)
@@ -496,23 +494,9 @@ jobs:
         if failed_files:
             print(f"Warning: {len(failed_files)} file(s) skipped: {failed_files}")
 
-        if not file_ids:
-            print("Failed to upload any files to dump chat, but artifacts are safe on GitHub. Not failing build.")
+        if not first_message_id:
+            print("Failed to upload any files, but artifacts are safe on GitHub. Not failing build.")
             sys.exit(0)
-
-        chunks = [file_ids[i:i + 10] for i in range(0, len(file_ids), 10)]
-        first_message_id = None
-
-        for idx, chunk in enumerate(chunks, 1):
-            if not chunk:
-                continue
-            media = [{"type": "document", "media": fid} for fid in chunk]
-            payload = {"chat_id": chat_id, "media": json.dumps(media)}
-            print(f"Sending MediaGroup {idx}/{len(chunks)} to Main Chat...")
-            result = api_post("sendMediaGroup", payload)
-            if result and isinstance(result, list):
-                first_message_id = first_message_id or result[0].get("message_id")
-            time.sleep(2)
 
         if commit_text.strip():
             data = {
@@ -520,12 +504,13 @@ jobs:
                 "text": commit_text,
                 "parse_mode": "HTML",
                 "link_preview_options": json.dumps({"is_disabled": True}),
-            }
-            if first_message_id:
-                data["reply_parameters"] = json.dumps(
+                "reply_parameters": json.dumps(
                     {"message_id": first_message_id, "allow_sending_without_reply": True}
-                )
-            print("Sending commit message to Main Chat...")
+                ),
+            }
+            if thread_id:
+                data["message_thread_id"] = thread_id
+            print("Sending commit message...")
             api_post("sendMessage", data)
         PY
 
@@ -543,15 +528,15 @@ jobs:
       if: failure()
       env:
         TG_TOKEN: ${{ secrets.TG_TOKEN }}
-        TG_DUMP_CHAT_ID: ${{ secrets.TG_DUMP_CHAT_ID }}
-        TG_DUMP_THREAD_ID: ${{ secrets.TG_DUMP_THREAD_ID }}
+        TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        TG_THREAD_ID: ${{ secrets.TG_THREAD_ID }}
       run: |
         COMMIT=$(git rev-parse --short HEAD)
         MSG="<b>Notify Failed</b> · Chimera-CI%0A"
         MSG+="<code>${GITHUB_REF_NAME}</code> · <code>${COMMIT}</code>%0A"
         MSG+="<a href=\"https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\">#${GITHUB_RUN_NUMBER} · View logs</a>"
         curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
-          -d "chat_id=${TG_DUMP_CHAT_ID}" \
-          -d "message_thread_id=${TG_DUMP_THREAD_ID}" \
+          -d "chat_id=${TG_CHAT_ID}" \
+          -d "message_thread_id=${TG_THREAD_ID}" \
           -d "parse_mode=HTML" \
           -d "text=${MSG}"
