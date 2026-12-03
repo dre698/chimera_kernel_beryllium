@@ -29,18 +29,6 @@ jobs:
         cd tools
         git clone https://github.com/xMikkkaa/AnyKernel3.git AnyKernel3
 
-    - name: Apply SELinux Hide Patch to KernelSU
-      run: |
-        if [ -f "scripts/ksu_selinux_hide.patch" ]; then
-          cd KernelSU
-          if patch -p1 --dry-run < ../scripts/ksu_selinux_hide.patch; then
-            patch -p1 < ../scripts/ksu_selinux_hide.patch
-          else
-            echo "Plain patch missed, retrying 3-way against submodule history..."
-            git apply --3way --whitespace=fix ../scripts/ksu_selinux_hide.patch
-          fi
-        fi
-
     - name: Validate Source Prep
       run: |
         test -d KernelSU || { echo "KernelSU missing!"; exit 1; }
@@ -161,18 +149,6 @@ jobs:
         cd tools
         git clone https://github.com/xMikkkaa/AnyKernel3.git AnyKernel3
 
-    - name: Apply SELinux Hide Patch to KernelSU
-      run: |
-        if [ -f "scripts/ksu_selinux_hide.patch" ]; then
-          cd KernelSU
-          if patch -p1 --dry-run < ../scripts/ksu_selinux_hide.patch; then
-            patch -p1 < ../scripts/ksu_selinux_hide.patch
-          else
-            echo "Plain patch missed, retrying 3-way against submodule history..."
-            git apply --3way --whitespace=fix ../scripts/ksu_selinux_hide.patch
-          fi
-        fi
-
     - name: Build Kernel Release
       run: |
         START_TIME=$(date +%s)
@@ -182,15 +158,15 @@ jobs:
         DIFF=$((END_TIME - START_TIME))
         echo "DURATION=$((DIFF / 60))m $((DIFF % 60))s" >> $GITHUB_ENV
         
-        # Read ReSukiSU version directly from build log
-        KSU_VERSION=$(grep -m1 "ReSukiSU version code:" out/build.log | grep -o '[0-9]*$')
+        # Read NadekoSU version directly from build log
+        KSU_VERSION=$(grep -m1 "NadekoSU version code:" out/build.log | grep -o '[0-9]*$')
         echo "KSU_VERSION=${KSU_VERSION}" >> $GITHUB_ENV
 
         # Read the base kernel name written by compile.sh
         KERNEL_NAME=$(cat out/kernel_name)
         echo "KERNEL_NAME=${KERNEL_NAME}" >> $GITHUB_ENV
         
-        # Rename output zips to include ReSukiSU version
+        # Rename output zips to include NadekoSU version
         for zip in out/zip/*.zip; do
             [ -e "$zip" ] || continue
             BASENAME=$(basename "$zip" .zip)
@@ -254,7 +230,7 @@ jobs:
         {
           echo "# Build done: ${KERNEL_NAME}"
           echo ""
-          echo "- ReSukiSU: \`${KSU_VERSION}\` | Branch: \`${GITHUB_REF_NAME}\` | Duration: \`${{ env.DURATION }}\`"
+          echo "- NadekoSU: \`${KSU_VERSION}\` | Branch: \`${GITHUB_REF_NAME}\` | Duration: \`${{ env.DURATION }}\`"
           echo "- Commit: \`$(git rev-parse --short HEAD)\` | [Logs](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
           echo ""
           echo "## Toolchain"
@@ -364,7 +340,7 @@ jobs:
             # KernelSU was updated
             RAW_MSG=$(cd KernelSU && git log -1 --pretty=format:"%B")
             AUTHOR_NAME=$(cd KernelSU && git log -1 --pretty=format:"%an")
-            PREFIX="[ReSukiSU Update] "
+            PREFIX="[NadekoSU Update] "
         else
             # Chimera was updated
             RAW_MSG="$(git log -1 --pretty=format:"%B")"
@@ -385,7 +361,7 @@ jobs:
         
         # Prepare HTML formatted caption
         CAPTION="<b>${KERNEL_NAME}</b>
-        <a href=\"https://t.me/ReSukiSU\">ReSukiSU Version: ${KSU_VERSION}</a>
+        <a href=\"https://github.com/dre698/NadekoSU\">NadekoSU Version: ${KSU_VERSION}</a>
         Branch: ${BRANCH}
         Workflow: <a href=\"https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\">#ci_${COMMIT}</a>
         Duration: ${DURATION}
